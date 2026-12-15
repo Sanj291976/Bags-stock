@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#347eae">
+<title>Godown Rice Stock Register</title>
+<style>
+:root{--blue:#347eae;--ink:#17212b;--muted:#667786;--line:#d8e1e8;--bg:#eef3f7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+.app{max-width:620px;margin:auto;padding:12px 12px 28px}
+header{background:var(--blue);color:white;margin:-12px -12px 12px;padding:17px 15px}
+h1{font-size:21px;margin:0}.sub{font-size:12px;margin-top:5px}
+.card{background:white;border:1px solid var(--line);border-radius:12px;padding:13px;margin-bottom:11px}
+h2{font-size:14px;margin:0 0 10px}label{display:block;font-size:12px;color:var(--muted);margin:0 0 5px}
+input{width:100%;min-width:0;border:1px solid #cbd6df;border-radius:9px;padding:12px;font-size:16px}
+.row{display:flex;gap:8px;align-items:end}.row>*{flex:1;min-width:0}
+button{border:0;border-radius:9px;padding:12px;font-size:14px;font-weight:700;cursor:pointer}
+.primary{background:var(--blue);color:white}.secondary{background:#e8eef3;color:#263746}.danger{background:#fff0ef;color:#b42318}
+button:disabled{opacity:.45}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:11px}
+.metric{background:white;border:1px solid var(--line);border-radius:10px;padding:10px 8px;min-width:0}
+.metric .label{font-size:10px;color:var(--muted);font-weight:bold}.metric .value{font-size:21px;font-weight:800;margin-top:5px;overflow-wrap:anywhere}.unit,.help,.note{font-size:11px;color:var(--muted);margin-top:4px}
+.message{font-size:12px;min-height:18px;margin-top:8px;color:var(--muted)}.error{color:#b42318}.success{color:#167647}
+.entry{background:white;border:1px solid var(--line);border-radius:11px;padding:12px;margin-bottom:8px}
+.entryhead{display:flex;justify-content:space-between;gap:8px}.sl{font-size:12px;font-weight:bold;color:#205b85}.taken{font-size:14px;font-weight:bold}
+.person{font-size:16px;font-weight:bold;margin:8px 0}.cells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cell{background:#f3f6f8;border-radius:7px;padding:7px}.cell span{display:block;color:var(--muted);font-size:10px;margin-bottom:4px}.cell b{font-size:13px}
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:20px;border:1px dashed var(--line);border-radius:10px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.saved{text-align:center;font-size:11px;color:var(--muted);padding:10px}
+</style>
+</head>
+<body><main class="app">
+<header><h1>GODOWN RICE STOCK</h1><div class="sub">Stock issue register · 1 bag = 50 kg = 0.50 Qtl</div></header>
+<section class="card">
+<h2>1. ORIGINAL GODOWN STOCK</h2><label for="opening">Original stock received (whole bags)</label>
+<div class="row"><input id="opening" type="number" min="0" step="1" inputmode="numeric" placeholder="Enter total bags"><button class="primary" id="set">Set Stock</button></div>
+<div class="note" id="stocknote">Enter opening stock to begin.</div></section>
+<section class="summary">
+<div class="metric"><div class="label">ORIGINAL</div><div class="value" id="orig">0</div><div class="unit" id="origq">0.000 Qtl</div></div>
+<div class="metric"><div class="label">ISSUED</div><div class="value" id="issued">0</div><div class="unit" id="issuedq">0.000 Qtl</div></div>
+<div class="metric"><div class="label">BALANCE</div><div class="value" id="balance">0</div><div class="unit" id="balanceq">0.000 Qtl</div></div>
+</section>
+<section class="card"><h2>2. NEW RICE ISSUE</h2>
+<label for="person">Person / School Name</label><input id="person" type="text" placeholder="Enter original name" autocomplete="off">
+<div style="height:10px"></div><label for="bags">Number of 50 kg bags (whole bags only)</label>
+<div class="row"><input id="bags" type="number" min="1" step="1" inputmode="numeric" placeholder="Bags"><button class="primary" id="add">Add Issue</button></div>
+<div class="message" id="msg" role="status">Each issue automatically deducts from remaining stock.</div></section>
+<div style="display:flex;justify-content:space-between;margin:4px 2px 9px"><b>3. ISSUE LIST</b><span class="note" id="count">0 entries</span></div>
+<section id="list"><div class="empty">No issues recorded yet.</div></section>
+<section class="card"><h2>FINAL STOCK SUMMARY</h2>
+<div class="row" style="justify-content:space-between;font-size:13px;margin:7px 0"><span>Original stock</span><b id="sorig">0 bags</b></div>
+<div class="row" style="justify-content:space-between;font-size:13px;margin:7px 0"><span>Total issued</span><b id="sissued">0 bags</b></div>
+<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:10px"><b>Remaining stock</b><b id="sbal">0 bags</b></div>
+<div class="note" id="sbalq">0.000 Qtl remaining · 0 kg</div></section>
+<div class="actions"><button class="secondary" id="undo">Undo Last Issue</button><button class="danger" id="clear">Clear Register</button></div>
+<div class="saved" id="saved">Auto-save is enabled on this device.</div>
+</main>
+<script>
+(()=>{
+"use strict";
+const KEY="godown_rice_stock_register_v1",KG=50,$=id=>document.getElementById(id);
+let d={opening:0,set:false,entries:[]};
+const fmt=n=>n.toLocaleString("en-IN"),q=n=>(n*KG/100).toFixed(3);
+const issued=()=>d.entries.reduce((s,e)=>s+e.bags,0),bal=()=>d.opening-issued();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(d));$("saved").textContent="Saved automatically on this device."}catch(e){$("saved").textContent="Auto-save unavailable in this browser."}}
+function msg(t,c=""){$("msg").textContent=t;$("msg").className="message "+c}
+function render(){
+$("opening").value=d.set?d.opening:"";
+$("stocknote").textContent=d.set?"Opening stock: "+fmt(d.opening)+" bags ("+q(d.opening)+" Qtl).":"Enter opening stock to begin.";
+$("orig").textContent=fmt(d.opening);$("origq").textContent=q(d.opening)+" Qtl";
+$("issued").textContent=fmt(issued());$("issuedq").textContent=q(issued())+" Qtl";
+$("balance").textContent=fmt(bal());$("balanceq").textContent=q(bal())+" Qtl";
+$("sorig").textContent=fmt(d.opening)+" bags";$("sissued").textContent=fmt(issued())+" bags";
+$("sbal").textContent=fmt(bal())+" bags";$("sbalq").textContent=q(bal())+" Qtl remaining · "+fmt(bal()*KG)+" kg";
+$("count").textContent=d.entries.length+(d.entries.length===1?" entry":" entries");$("undo").disabled=!d.entries.length;
+const list=$("list");list.replaceChildren();
+if(!d.entries.length){const e=document.createElement("div");e.className="empty";e.textContent="No issues recorded yet.";list.append(e);return}
+d.entries.forEach((x,i)=>{
+const card=document.createElement("article");card.className="entry";
+const head=document.createElement("div");head.className="entryhead";
+const sl=document.createElement("span");sl.className="sl";sl.textContent="SL NO. "+(i+1);
+const take=document.createElement("span");take.className="taken";take.textContent=fmt(x.bags)+" bags taken";head.append(sl,take);
+const name=document.createElement("div");name.className="person";name.textContent=x.name;
+const cells=document.createElement("div");cells.className="cells";
+[["Original stock",fmt(d.opening)+" bags"],["Taken",fmt(x.bags)+" bags"],["Balance",fmt(x.after)+" bags"]].forEach(([a,b])=>{const c=document.createElement("div");c.className="cell";const s=document.createElement("span");s.textContent=a;const v=document.createElement("b");v.textContent=b;c.append(s,v);cells.append(c)});
+const note=document.createElement("div");note.className="note";note.textContent="Balance after issue: "+q(x.after)+" Qtl";
+card.append(head,name,cells,note);list.append(card)
+});
+}
+try{const raw=localStorage.getItem(KEY);if(raw){const saved=JSON.parse(raw);if(saved&&Number.isSafeInteger(saved.opening)&&Array.isArray(saved.entries))d=saved}}catch(e){}
+$("set").onclick=()=>{
+const n=Number($("opening").value);
+if(!Number.isSafeInteger(n)||n<0){msg("Enter a valid whole number of bags.","error");return}
+if(d.entries.length&&!confirm("Changing original stock will recalculate all balances. Continue?"))return;
+d.opening=n;d.set=true;let total=0;d.entries.forEach(e=>{total+=e.bags;e.after=n-total});
+save();render();msg("Original stock set.","success")
+};
+$("add").onclick=()=>{
+const name=$("person").value.trim(),n=Number($("bags").value);
+if(!d.set){msg("Set original stock first.","error");return}
+if(!name){msg("Enter the person or school name.","error");return}
+if(!Number.isSafeInteger(n)||n<=0){msg("Enter a positive whole number of 50 kg bags.","error");return}
+if(n>bal()){msg("Not enough stock. Available: "+bal()+" bags.","error");return}
+d.entries.push({name,bags:n,after:bal()-n});save();render();$("person").value="";$("bags").value="";msg("Issue recorded. Stock deducted automatically.","success");$("person").focus()
+};
+$("undo").onclick=()=>{
+if(!d.entries.length)return;if(!confirm("Remove the last issue and return those bags to stock?"))return;
+d.entries.pop();let total=0;d.entries.forEach(e=>{total+=e.bags;e.after=d.opening-total});save();render();msg("Last issue removed; stock restored.","success")
+};
+$("clear").onclick=()=>{
+if(!confirm("Clear opening stock and all issue entries? This cannot be undone."))return;
+d={opening:0,set:false,entries:[]};save();render();msg("Register cleared.")
+};
+render();
+})();
+</script>
+</body></html>
